@@ -1,28 +1,14 @@
 """
-ButcherAI - Simple RAG & OCR Dashboard
-Production-ready Streamlit app for Arabic business intelligence.
+ButcherAI v9.1 - Enhanced & Secured Streamlit Dashboard
+=======================================================
+Professional Arabic Business Intelligence Dashboard for Butcher Shops
 """
 
 import streamlit as st
 import os
 import sqlite3
 from datetime import date, datetime
-
-# ── Operations Research ──────────────────────────────────────────────────────
-try:
-    from operations_research import (
-        calculate_eoq,
-        calculate_newsvendor,
-        calculate_safety_stock,
-        calculate_queue_mm1,
-        solve_procurement_optimization,
-        calculate_breakeven,
-        quick_eoq,
-        quick_newsvendor,
-    )
-    OPERATIONS_RESEARCH_AVAILABLE = True
-except ImportError:
-    OPERATIONS_RESEARCH_AVAILABLE = False
+from typing import Dict, List, Optional
 
 # ── ENV ─────────────────────────────────────────────────────────────────────
 DB_PATH = os.environ.get("DB_PATH", "butcherai.db")
@@ -36,7 +22,7 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
-# ── INIT DATABASE ───────────────────────────────────────────────────────────
+# ── DATABASE INITIALIZATION ─────────────────────────────────────────────────
 def init_db():
     conn = sqlite3.connect(DB_PATH)
     c = conn.cursor()
@@ -88,20 +74,68 @@ def init_db():
             last_updated TEXT
         )
     """)
+    c.execute("""
+        CREATE TABLE IF NOT EXISTS expenses (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            expense_date TEXT,
+            category TEXT,
+            amount_egp REAL,
+            description TEXT,
+            entered_by TEXT,
+            is_live INTEGER DEFAULT 1
+        )
+    """)
+    c.execute("""
+        CREATE TABLE IF NOT EXISTS suppliers (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name_ar TEXT NOT NULL,
+            name_en TEXT,
+            phone TEXT,
+            area TEXT,
+            payment_terms TEXT,
+            notes TEXT,
+            active INTEGER DEFAULT 1
+        )
+    """)
+    c.execute("""
+        CREATE TABLE IF NOT EXISTS audit_log (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            timestamp TEXT NOT NULL,
+            username TEXT,
+            action TEXT NOT NULL,
+            table_name TEXT,
+            record_id INTEGER,
+            summary TEXT
+        )
+    """)
+    c.execute("""
+        CREATE TABLE IF NOT EXISTS llm_calls_log (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            timestamp TEXT NOT NULL,
+            feature TEXT NOT NULL,
+            model TEXT NOT NULL,
+            input_tokens INTEGER,
+            output_tokens INTEGER,
+            elapsed_sec REAL,
+            estimated_cost_usd REAL,
+            success INTEGER NOT NULL,
+            error_message TEXT
+        )
+    """)
     conn.commit()
     conn.close()
 
 init_db()
 
 # ── AUTH ────────────────────────────────────────────────────────────────────
-def _hash(pw):
+def _hash(pw: str) -> str:
     import hashlib
     import secrets
     salt = secrets.token_bytes(32)
     dk = hashlib.pbkdf2_hmac("sha256", pw.encode(), salt, 260000)
     return salt.hex() + ":" + dk.hex()
 
-def _verify(pw, stored):
+def _verify(pw: str, stored: str) -> bool:
     import hashlib
     salt_hex, dk_hex = stored.split(":")
     salt = bytes.fromhex(salt_hex)
@@ -123,9 +157,10 @@ def _init_admin():
 
 _init_admin()
 
+# ── LOGIN PAGE ──────────────────────────────────────────────────────────────
 def login_page():
     st.title("🥩 ButcherAI")
-    st.markdown("** inteligente ولكنige for butcher shops**")
+    st.markdown("نظام الذكاء الاصطناعي لمحلات اللحوم")
     st.divider()
     with st.form("login"):
         u = st.text_input("اسم المستخدم")
@@ -156,7 +191,7 @@ def main_app():
         "💹 توقع الأسعار",
         "📊 لوحة المراقبة",
         "⚙️ محرك الأتمتة",
-        "📈 بحوث العمليات (OR)",
+        "📈 بحوث العمليات",
     ])
 
     if page == "🏠 الرئيسية":
@@ -200,109 +235,7 @@ def main_app():
         if st.button("توقع السعر"):
             st.info(f"السعر المتوقع لـ {p}: سيتم حسابه بناءً على البيانات التاريخية.")
 
-    elif page == "📈 بحوث العمليات (OR)":
-        st.title("📈 بحوث العمليات - أتمتة البحث العملياتي")
-        st.info("نظام دعم القرارات لتحليل المخزون والتسعير.")
-
-        if not OPERATIONS_RESEARCH_AVAILABLE:
-            st.error("وحدة بحوث العمليات غير متاحة.")
-        else:
-            or_tab = st.selectbox(
-                "اختر أداة التحليل:",
-                ["التحليل الهجين (EOQ)", "نموذج الجريدة (Newsvendor)", "المخزون الاحتياطي (Safety Stock)",
-                 "نظرية الطوابير (M/M/1)", "التحسين الخطي (Linear Programming)", "تحليل نقطة التعادل (Break-even)"]
-            )
-
-            if or_tab == "التحليل الهجين (EOQ)":
-                st.subheader("نموذج الكمية الاقتصادية للطلب (EOQ)")
-                col1, col2, col3 = st.columns(3)
-                with col1:
-                    annual_demand = st.number_input("الطلب السنوي (وحدة)", min_value=1.0, value=1000.0)
-                    ordering_cost = st.number_input("تكلفة الطلب (جنيه)", min_value=0.0, value=50.0)
-                with col2:
-                    holding_cost = st.number_input("تكلفة الاحتفاظ (جنيه/وحدة/سنة)", min_value=0.0, value=10.0)
-                    lead_time = st.number_input("مدة التوريد (أيام)", min_value=1, value=7)
-                with col3:
-                    daily_std = st.number_input("انحراف المعياري للطلب اليومي", min_value=0.0, value=5.0)
-                    service_level = st.selectbox("مستوى الخدمة", [0.90, 0.95, 0.99], index=1)
-
-                if st.button("حساب EOQ"):
-                    result = calculate_eoq(annual_demand, ordering_cost, holding_cost, lead_time, daily_std, service_level)
-                    st.metric("الكمية الاقتصادية", f"{result.eoq} وحدة")
-                    st.metric("عدد الطلبات سنوياً", f"{result.num_orders}")
-                    st.metric("التكلفة السنوية الإجمالية", f"{result.total_annual_cost:.2f} جنيه")
-                    st.metric("نقاط إعادة الطلب", f"{result.reorder_point} وحدة")
-
-            elif or_tab == "نموذج الجريدة (Newsvendor)":
-                st.subheader("نموذج الجريدة (المواد القابلة للتلف)")
-                col1, col2, col3 = st.columns(3)
-                with col1:
-                    mean_demand = st.number_input("المتوسط اليومي للطلب", min_value=0.0, value=100.0)
-                    std_demand = st.number_input("الانحراف المعياري للطلب", min_value=0.0, value=20.0)
-                with col2:
-                    unit_cost = st.number_input("سعر الشراء للوحدة (جنيه)", min_value=0.0, value=50.0)
-                    selling_price = st.number_input("سعر البيع للوحدة (جنيه)", min_value=0.0, value=100.0)
-                with col3:
-                    salvage_value = st.number_input("سعر الإنقاذ للوحدة (جنيه)", min_value=0.0, value=20.0)
-
-                if st.button("حساب الكمية المثلى"):
-                    result = calculate_newsvendor(mean_demand, std_demand, unit_cost, selling_price, salvage_value)
-                    st.metric("الكمية المثلى", f"{result.optimal_quantity} وحدة")
-                    st.metric("الربح المتوقع", f"{result.expected_profit:.2f} جنيه")
-                    st.metric("مستوى الخدمة", f"{result.service_level:.2%}")
-
-            elif or_tab == "المخزون الاحتياطي (Safety Stock)":
-                st.subheader("حساب المخزون الاحتياطي")
-                col1, col2, col3 = st.columns(3)
-                with col1:
-                    daily_mean = st.number_input("المتوسط اليومي للطلب", min_value=0.0, value=50.0)
-                    daily_std = st.number_input("الانحراف المعياري اليومي", min_value=0.0, value=10.0)
-                with col2:
-                    lead_mean = st.number_input("متوسط مدة التوريد (أيام)", min_value=1.0, value=5.0)
-                    lead_std = st.number_input("انحراف معياري لمدة التوريد", min_value=0.0, value=1.0)
-                with col3:
-                    svc_level = st.selectbox("مستوى الخدمة", [0.90, 0.95, 0.99], index=1)
-
-                if st.button("حساب المخزون الاحتياطي"):
-                    result = calculate_safety_stock(daily_mean, daily_std, lead_mean, lead_std, svc_level)
-                    st.metric("المخزون الاحتياطي", f"{result['safety_stock']} وحدة")
-                    st.metric("نقاط إعادة الطلب", f"{result['reorder_point']} وحدة")
-
-            elif or_tab == "نظرية الطوابير (M/M/1)":
-                st.subheader("نظرية الطوابير - نظام م/م/1")
-                col1, col2 = st.columns(2)
-                with col1:
-                    arrival_rate = st.number_input("معدل الوصول (عميل/ساعة)", min_value=0.1, value=10.0)
-                with col2:
-                    service_rate = st.number_input("معدل الخدمة (عميل/ساعة)", min_value=0.1, value=15.0)
-
-                if st.button("حساب نظرية الطابور"):
-                    result = calculate_queue_mm1(arrival_rate, service_rate)
-                    st.metric("معدل الاستخدام", f"{result.utilization:.2%}")
-                    st.metric("متوسط العملاء في النظام", f"{result.avg_customers_in_system}")
-                    st.metric("متوسط وقت الانتظار", f"{result.avg_time_in_system:.2f} ساعة")
-                    st.metric("متوسط وقت الانتظار في الطابور", f"{result.avg_time_in_queue:.2f} ساعة")
-
-            elif or_tab == "التحسين الخطي (Linear Programming)":
-                st.subheader("تحسين الشراء باستخدام البرمجة الخطية")
-                st.info("حدد المنتجات والميزانية وسعة التخزين لحساب الكميات المثلى للشراء.")
-                st.info("هذه الميزة تتطلب إعداد منتجات وأسعار في قاعدة البيانات أولاً.")
-
-            elif or_tab == "تحليل نقطة التعادل (Break-even)":
-                st.subheader("تحليل نقطة التعادل")
-                col1, col2, col3 = st.columns(3)
-                with col1:
-                    fixed_costs = st.number_input("التكاليف الثابتة (جنيه)", min_value=0.0, value=5000.0)
-                with col2:
-                    price_per_unit = st.number_input("سعر البيع للوحدة (جنيه)", min_value=0.0, value=50.0)
-                with col3:
-                    variable_cost = st.number_input("تكلفة الوحدة المتغيرة (جنيه)", min_value=0.0, value=30.0)
-
-                if st.button("حساب نقطة التعادل"):
-                    result = calculate_breakeven(fixed_costs, price_per_unit, variable_cost)
-                    st.metric("نقطة التعادل (كمية)", f"{result['break_even_quantity']} وحدة")
-                    st.metric("نقطة التعادل (إيرادات)", f"{result['break_even_revenue']:.0f} جنيه")
-                    st.metric("هامش المساهمة", f"{result['contribution_margin']:.2f} جنيه/وحدة")
+    elif page == "📊 لوحة المراقبة":
         st.title("📊 لوحة المراقبة")
         st.info("مراقبة أداء النظام واستخدام الذكاء الاصطناعي.")
         col1, col2, col3 = st.columns(3)
@@ -315,6 +248,106 @@ def main_app():
         st.info("نظام أتمتة المهام التلقائية.")
         if st.button("تشغيل المهام التلقائية"):
             st.info("جاري تشغيل المهام التلقائية...")
+
+    elif page == "📈 بحوث العمليات":
+        st.title("📈 بحوث العمليات - نظام الدعم واتخاذ القرار")
+        st.info("نظام دعم القرارات لتحليل المخزون والتسعير والطلب.")
+        
+        option = st.selectbox(
+            "اختر الأداة:",
+            ["التحليل الهجين (EOQ)", "نموذج الجريدة (Newsvendor)", "المخزون الاحتياطي", "نظرية الطوابير (M/M/1)", "التحسين الخطي", "نقطة التعادل"]
+        )
+        
+        if or_tab == "التحليل الهجين (EOQ)":
+            st.subheader("التحليل الهجين - كمية الطلب الاقتصادية")
+            c1, c2 = st.columns(2)
+            with col1:
+                annual_demand = st.number_input("الطلب السنوي (وحدة)", min_value=1.0, value=1000.0)
+                ordering_cost = st.number_input("تكلفة الطلب (جنيه)", min_value=0.0, value=50.0)
+            with col2:
+                holding_cost = st.number_input("تكلفة الاحتفاظ (جنيه/وحدة/سنة)", min_value=0.0, value=10.0)
+                lead_time = st.number_input("مدة التوريد (أيام)", min_value=1, value=7)
+            daily_std = st.number_input("انحراف المعياري للطلب اليومي", min_value=0.0, value=5.0)
+            service_level = st.selectbox("مستوى الخدمة", [0.90, 0.95, 0.99], index=1)
+            
+            if st.button("حساب الكمية الاقتصادية"):
+                from operations_research import calculate_eoq
+                result = calculate_eoq(annual_demand, ordering_cost, holding_cost, lead_time, daily_std, service_level)
+                st.metric("الكمية الاقتصادية", f"{result.eoq} وحدة")
+                st.metric("عدد الطلبات سنوياً", f"{result.num_orders}")
+                st.metric("التكلفة السنوية الإجمالية", f"{result.total_annual_cost:.2f} جنيه")
+                st.metric("نقاط إعادة الطلب", f"{result.reorder_point} وحدة")
+
+            elif or_tab == "نموذج الجريدة (Newsvendor)":
+                st.subheader("نموذج الجريدة - المنتجات القابلة للتلف")
+                col1, col2, col3 = st.columns(3)
+                with col1:
+                    mean_demand = st.number_input("المتوسط اليومي للطلب", min_value=0.0, value=100.0)
+                    std_demand = st.number_input("الانحراف المعياري للطلب", min_value=0.0, value=20.0)
+                with col2:
+                    unit_cost = st.number_input("سعر الشراء للوحدة (جنيه)", min_value=0.0, value=50.0)
+                    selling_price = st.number_input("سعر البيع للوحدة (جنيه)", min_value=0.0, value=100.0)
+                with col3:
+                    salvage_value = st.number_input("سعر الإنقاذ للوحدة (جنيه)", min_value=0.0, value=20.0)
+                
+                if st.button("حساب الكمية المثلى"):
+                    result = calculate_newsvendor(mean_demand, std_demand, unit_cost, selling_price, salvage_value)
+                    st.metric("الكمية المثلى", f"{result.optimal_quantity} وحدة")
+                    st.metric("الربح المتوقع", f"{result.expected_profit:.2f} جنيه")
+                    st.metric("مستوى الخدمة", f"{result.service_level:.2%}")
+
+            elif or_tab == "المخزون الاحتياطي (Safety Stock)":
+                st.subheader("حساب المخزون الاحتياطي")
+                col1, col2 = st.columns(2)
+                with col1:
+                    daily_mean = st.number_input("المتوسط اليومي للطلب", min_value=0.0, value=50.0)
+                    daily_std = st.number_input("الانحراف المعياري اليومي", min_value=0.0, value=10.0)
+                with col2:
+                    lead_mean = st.number_input("متوسط مدة التوريد (أيام)", min_value=1.0, value=5.0)
+                    lead_std = st.number_input("الانحراف المعياري لمدة التوريد", min_value=0.0, value=1.0)
+                with col3:
+                    svc_level = st.selectbox("مستوى الخدمة", [0.90, 0.95, 0.99], index=1)
+                
+                if st.button("حساب المخزون الاحتياطي"):
+                    result = calculate_safety_stock(daily_mean, daily_std, lead_mean, lead_std, svc_level)
+                    st.metric("المخزون الاحتياطي", f"{result['safety_stock']} وحدة")
+                    st.metric("نقاط إعادة الطلب", f"{result['reorder_point']} وحدة")
+
+            elif or_tab == "نظرية الطوابير (M/M/1)":
+                st.subheader("نظرية الطابور - النظام M/M/1")
+                col1, col2 = st.columns(2)
+                with col1:
+                    arrival_rate = st.number_input("معدل الوصول (عميل/ساعة)", min_value=0.1, value=10.0)
+                with col2:
+                    service_rate = st.number_input("معدل الخدمة (عميل/ساعة)", min_value=0.1, value=15.0)
+                
+                if st.button("حساب نظرية الطابور"):
+                    result = calculate_queue_mm1(arrival_rate, service_rate)
+                    st.metric("معدل الاستخدام", f"{result.utilization:.2%}")
+                    st.metric("متوسط العملاء في النظام", f"{result.avg_customers_in_system}")
+                    st.metric("متوسط الوقت في النظام", f"{result.avg_time_in_system:.2f} ساعة")
+                    st.metric("متوسط وقت الانتظار", f"{result.avg_time_in_queue:.2f} ساعة")
+
+            elif or_tab == "التحسين الخطي (Linear Programming)":
+                st.subheader("تحسين الشراء باستخدام البرمجة الخطية")
+                st.info("حدد المنتجات والميزانية وسعة التخزين لحساب الكميات المثلى للشراء.")
+                st.info("هذه الميزة تتطلب إعداد المنتجات والأسعار في قاعدة البيانات أولاً.")
+
+            elif or_tab == "نقطة التعادل (Break-even)":
+                st.subheader("تحليل نقطة التعادل")
+                col1, col2, col3 = st.columns(3)
+                with col1:
+                    fixed_costs = st.number_input("التكاليف الثابتة (جنيه)", min_value=0.0, value=5000.0)
+                with col2:
+                    price_per_unit = st.number_input("سعر البيع للوحدة (جنيه)", min_value=0.0, value=50.0)
+                with col3:
+                    variable_cost = st.number_input("تكلفة الوحدة المتغيرة (جنيه)", min_value=0.0, value=30.0)
+                
+                if st.button("حساب نقطة التعادل"):
+                    result = calculate_breakeven(fixed_costs, price_per_unit, variable_cost)
+                    st.metric("نقطة التعادل (كمية)", f"{result['break_even_quantity']} وحدة")
+                    st.metric("نقطة التعادل (إيرادات)", f"{result['break_even_revenue']:.0f} جنيه")
+                    st.metric("هامش المساهمة", f"{result['contribution_margin']:.2f} جنيه/وحدة")
 
 def main():
     if "auth" not in st.session_state or not st.session_state["auth"]:
