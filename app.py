@@ -182,7 +182,7 @@ def main_app():
     st.sidebar.title("🥩 ButcherAI")
     st.sidebar.write(f"مرحباً، {st.session_state.get('user', '')}")
     st.sidebar.divider()
-    
+
     page = st.sidebar.radio("القائمة", [
         "🏠 الرئيسية",
         "📚 قاعدة المعرفة (RAG)",
@@ -198,9 +198,12 @@ def main_app():
         st.title("🏠 لوحة المعلومات الرئيسية")
         st.info("مرحباً بك في نظام ButcherAI الذكي لمحلات اللحوم.")
         col1, col2, col3 = st.columns(3)
-        c1.metric("حالة النظام", "متصل ✅")
-        c2.metric("النموذج", "Gemini Flash")
-        c3.metric("اللغة", "العربية")
+        with col1:
+            c1 = st.metric("حالة النظام", "متصل ✅")
+        with col2:
+            c2 = st.metric("النموذج", "Gemini Flash")
+        with col3:
+            c3 = st.metric("اللغة", "العربية")
 
     elif page == "📚 قاعدة المعرفة (RAG)":
         st.title("📚 قاعدة المعرفة (RAG)")
@@ -238,7 +241,7 @@ def main_app():
     elif page == "📊 لوحة المراقبة":
         st.title("📊 لوحة المراقبة")
         st.info("مراقبة أداء النظام واستخدام الذكاء الاصطناعي.")
-        col1, col2, col3 = st.columns(3)
+        c1, col2, c3 = st.columns(3)
         c1.metric("طلبات LLM", "0")
         c2.metric("معدل النجاح", "0%")
         c3.metric("المدة المتوسطة", "0s")
@@ -252,12 +255,12 @@ def main_app():
     elif page == "📈 بحوث العمليات":
         st.title("📈 بحوث العمليات - نظام الدعم واتخاذ القرار")
         st.info("نظام دعم القرارات لتحليل المخزون والتسعير والطلب.")
-        
-        option = st.selectbox(
+
+        or_tab = st.selectbox(
             "اختر الأداة:",
-            ["التحليل الهجين (EOQ)", "نموذج الجريدة (Newsvendor)", "المخزون الاحتياطي", "نظرية الطوابير (M/M/1)", "التحسين الخطي", "نقطة التعادل"]
+            ["التحليل الهجين (EOQ)", "نموذج الجريدة (Newsvendor)", "المخزون الاحتياطي", "نظرية الطوابير (M/M/1)", "التحسين الخطي (Linear Programming)", "نقطة التعادل (Break-even)"]
         )
-        
+
         if or_tab == "التحليل الهجين (EOQ)":
             st.subheader("التحليل الهجين - كمية الطلب الاقتصادية")
             c1, c2 = st.columns(2)
@@ -269,7 +272,7 @@ def main_app():
                 lead_time = st.number_input("مدة التوريد (أيام)", min_value=1, value=7)
             daily_std = st.number_input("انحراف المعياري للطلب اليومي", min_value=0.0, value=5.0)
             service_level = st.selectbox("مستوى الخدمة", [0.90, 0.95, 0.99], index=1)
-            
+
             if st.button("حساب الكمية الاقتصادية"):
                 from operations_research import calculate_eoq
                 result = calculate_eoq(annual_demand, ordering_cost, holding_cost, lead_time, daily_std, service_level)
@@ -289,7 +292,7 @@ def main_app():
                     selling_price = st.number_input("سعر البيع للوحدة (جنيه)", min_value=0.0, value=100.0)
                 with col3:
                     salvage_value = st.number_input("سعر الإنقاذ للوحدة (جنيه)", min_value=0.0, value=20.0)
-                
+
                 if st.button("حساب الكمية المثلى"):
                     result = calculate_newsvendor(mean_demand, std_demand, unit_cost, selling_price, salvage_value)
                     st.metric("الكمية المثلى", f"{result.optimal_quantity} وحدة")
@@ -307,7 +310,7 @@ def main_app():
                     lead_std = st.number_input("الانحراف المعياري لمدة التوريد", min_value=0.0, value=1.0)
                 with col3:
                     svc_level = st.selectbox("مستوى الخدمة", [0.90, 0.95, 0.99], index=1)
-                
+
                 if st.button("حساب المخزون الاحتياطي"):
                     result = calculate_safety_stock(daily_mean, daily_std, lead_mean, lead_std, svc_level)
                     st.metric("المخزون الاحتياطي", f"{result['safety_stock']} وحدة")
@@ -320,7 +323,7 @@ def main_app():
                     arrival_rate = st.number_input("معدل الوصول (عميل/ساعة)", min_value=0.1, value=10.0)
                 with col2:
                     service_rate = st.number_input("معدل الخدمة (عميل/ساعة)", min_value=0.1, value=15.0)
-                
+
                 if st.button("حساب نظرية الطابور"):
                     result = calculate_queue_mm1(arrival_rate, service_rate)
                     st.metric("معدل الاستخدام", f"{result.utilization:.2%}")
@@ -342,7 +345,7 @@ def main_app():
                     price_per_unit = st.number_input("سعر البيع للوحدة (جنيه)", min_value=0.0, value=50.0)
                 with col3:
                     variable_cost = st.number_input("تكلفة الوحدة المتغيرة (جنيه)", min_value=0.0, value=30.0)
-                
+
                 if st.button("حساب نقطة التعادل"):
                     result = calculate_breakeven(fixed_costs, price_per_unit, variable_cost)
                     st.metric("نقطة التعادل (كمية)", f"{result['break_even_quantity']} وحدة")
