@@ -442,4 +442,4 @@ def main_app():
         st.error(f"الصفحة غير معروفة: {page}")
 
 if __name__ == "__main__":
-    main()
+    main_app()
