@@ -1,6 +1,5 @@
 """
 ButcherAI v9.1 - Enhanced & Secured Streamlit Dashboard
-=======================================================
 Professional Arabic Business Intelligence Dashboard for Butcher Shops
 """
 
@@ -10,8 +9,7 @@ import sqlite3
 from datetime import date, datetime
 from typing import Dict, List, Optional
 
-# ─────────────────────────────────────────────────────────────────────────────
-# ENV ─────────────────────────────────────────────────────────────────────────────
+# ── ENV ─────────────────────────────────────────────────────────────────────
 DB_PATH = os.environ.get("DB_PATH", "butcherai.db")
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
 
@@ -231,11 +229,11 @@ def main_app():
         st.info("مرحباً بك في نظام ButcherAI الذكي لمحلات اللحوم.")
         col1, col2, col3 = st.columns(3)
         with col1:
-            c1 = st.metric("حالة النظام", "متصل ✅")
+            st.metric("حالة النظام", "متصل ✅")
         with col2:
-            c2 = st.metric("النموذج", "Gemini Flash")
+            st.metric("النموذج", "Gemini Flash")
         with col3:
-            c3 = st.metric("اللغة", "العربية")
+            st.metric("اللغة", "العربية")
 
     elif page == "📚 قاعدة المعرفة (RAG)":
         st.title("📚 قاعدة المعرفة (RAG)")
@@ -399,7 +397,6 @@ def main_app():
                     try:
                         diag_result = diag.run_full_diagnose(db_path=DB_PATH)
 
-                        # Orphan sales
                         orphan = diag_result.get("orphan_sales", {})
                         st.subheader("1) بيانات المبيعات غير المرتبطة")
                         st.write(f"إجمالي المعاملات: {orphan.get('total_sales', 0)}")
@@ -416,10 +413,9 @@ def main_app():
                             for r in orphan["orphan_names"][:10]:
                                 st.write(f"  {r}")
 
-                        # Backups
-                        st.subheader("2) النسخ الاحتياطية والمهمة المجدولة")
                         backups = orphan.get("backups", {})
                         if backups.get("backups"):
+                            st.subheader("2) النسخ الاحتياطية والمهمة المجدولة")
                             st.write("النسخ الاحتياطية (أحدث 6):")
                             for when, name in backups["backups"]:
                                 st.write(f"  {when.strftime('%Y-%m-%d %H:%M')}  {name}")
@@ -431,9 +427,8 @@ def main_app():
                             for k, v in backups["task_info"].items():
                                 st.write(f"  {k}: {v}")
 
-                        # Admin
-                        st.subheader("3) مسؤول النظام")
                         admins = orphan.get("admin", {})
+                        st.subheader("3) مسؤول النظام")
                         if admins.get("users"):
                             for u in admins["users"]:
                                 st.write(f"  {u}")
@@ -446,6 +441,5 @@ def main_app():
     else:
         st.error(f"الصفحة غير معروفة: {page}")
 
-# ── RUN ─────────────────────────────────────────────────────────────────────
 if __name__ == "__main__":
-    main_app()
+    main()
