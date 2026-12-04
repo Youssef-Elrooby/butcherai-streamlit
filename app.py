@@ -10,7 +10,8 @@ import sqlite3
 from datetime import date, datetime
 from typing import Dict, List, Optional
 
-# ── ENV ─────────────────────────────────────────────────────────────────────
+# ─────────────────────────────────────────────────────────────────────────────
+# ENV ─────────────────────────────────────────────────────────────────────────────
 DB_PATH = os.environ.get("DB_PATH", "butcherai.db")
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
 
@@ -403,12 +404,12 @@ def main_app():
                         st.subheader("1) بيانات المبيعات غير المرتبطة")
                         st.write(f"إجمالي المعاملات: {orphan.get('total_sales', 0)}")
                         st.write(f"عناصر مخزنة (يتيمة): {orphan.get('orphan_rows', 0)}")
-                        st.write(f"صفقات بدون معرف منتج صالح: {orphan.get('null_product_id_rows', 0)}")
+                        st.write(f"صفقات بدون منتج مطابق: {orphan.get('null_product_id_rows', 0)}")
 
                         if orphan.get("orphans"):
                             st.subheader("عناصر مخزنة غير موجودة في المنتجات:")
                             for r in orphan["orphans"][:10]:
-                                st.write(f"  معرف المستند: {r[0]}، عدد الصفوف: {r[1]}، أول تاريخ: {r[2]}")
+                                st.write(f"  معرّف المستند: {r[0]}، عدد الصفوف: {r[1]}، أول تاريخ: {r[2]}")
 
                         if orphan.get("orphan_names"):
                             st.write("أسماء المنتجات على هذه الصفحات (المعرف، الاسم، العدد):")
