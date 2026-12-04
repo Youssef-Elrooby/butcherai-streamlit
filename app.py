@@ -14,6 +14,29 @@ from typing import Dict, List, Optional
 DB_PATH = os.environ.get("DB_PATH", "butcherai.db")
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
 
+# ── Operations Research ──────────────────────────────────────────────────────
+try:
+    from operations_research import (
+        calculate_eoq,
+        calculate_newsvendor,
+        calculate_safety_stock,
+        calculate_queue_mm1,
+        solve_procurement_optimization,
+        calculate_breakeven,
+        quick_eoq,
+        quick_newsvendor,
+    )
+    OPERATIONS_RESEARCH_AVAILABLE = True
+except ImportError:
+    OPERATIONS_RESEARCH_AVAILABLE = False
+
+# ── Diagnostics ──────────────────────────────────────────────────────────────
+try:
+    import diagnose_hygiene as diag
+    DIAG_AVAILABLE = True
+except ImportError:
+    DIAG_AVAILABLE = False
+
 # ── PAGE CONFIG ─────────────────────────────────────────────────────────────
 st.set_page_config(
     page_title="ButcherAI - ذكاء المحلات",
@@ -192,6 +215,14 @@ def main_app():
         "📊 لوحة المراقبة",
         "⚙️ محرك الأتمتة",
         "📈 بحوث العمليات",
+        "🩺 تشخيص النظام",
+        "🚚 إدارة الموردين",
+        "📊 مراقبة الذكاء الاصطناعي",
+        "🧪 تقييم الجودة",
+        "💾 النسخ الاحتياطي",
+        "📜 سجل التدقيق",
+        "👥 إدارة المستخدمين",
+        "⚙️ إدارة البيانات",
     ])
 
     if page == "🏠 الرئيسية":
@@ -241,7 +272,7 @@ def main_app():
     elif page == "📊 لوحة المراقبة":
         st.title("📊 لوحة المراقبة")
         st.info("مراقبة أداء النظام واستخدام الذكاء الاصطناعي.")
-        c1, col2, c3 = st.columns(3)
+        c1, col2, col3 = st.columns(3)
         c1.metric("طلبات LLM", "0")
         c2.metric("معدل النجاح", "0%")
         c3.metric("المدة المتوسطة", "0s")
@@ -254,7 +285,7 @@ def main_app():
 
     elif page == "📈 بحوث العمليات":
         st.title("📈 بحوث العمليات - نظام الدعم واتخاذ القرار")
-        st.info("نظام دعم القرارات لتحليل المخزون والتسعير والطلب.")
+        st.info("نظام دعم القرارات لتحليل المخزون والتسعير.")
 
         or_tab = st.selectbox(
             "اختر الأداة:",
@@ -352,11 +383,68 @@ def main_app():
                     st.metric("نقطة التعادل (إيرادات)", f"{result['break_even_revenue']:.0f} جنيه")
                     st.metric("هامش المساهمة", f"{result['contribution_margin']:.2f} جنيه/وحدة")
 
-def main():
-    if "auth" not in st.session_state or not st.session_state["auth"]:
-        login_page()
-    else:
-        main_app()
+    elif page == "🩺 تشخيص النظام":
+        st.title("🩺 تشخيص النظام")
+        st.markdown("يختبر النظام للكشف عن المشاكل المحتملة قبل أن تصبح مشاكل.")
 
+        if not DIAG_AVAILABLE:
+            st.error("❌ وحدة التشخيص الذاتي غير متاحة. تأكد من وجود diagnose_hygiene.py")
+        else:
+            st.subheader("تشخيص النظام")
+            col1, col2, col3 = st.columns(3)
+
+            if st.button("تشغيل التشخيص الكامل", type="primary"):
+                with st.spinner("جاري تشغيل التشخيص..."):
+                    try:
+                        diag_result = diag.run_full_diagnose(db_path=DB_PATH)
+
+                        # Orphan sales
+                        orphan = diag_result.get("orphan_sales", {})
+                        st.subheader("1) بيانات المبيعات غير المرتبطة")
+                        st.write(f"إجمالي المعاملات: {orphan.get('total_sales', 0)}")
+                        st.write(f"عناصر مخزنة (يتيمة): {orphan.get('orphan_rows', 0)}")
+                        st.write(f"صفقات بدون معرف منتج صالح: {orphan.get('null_product_id_rows', 0)}")
+
+                        if orphan.get("orphans"):
+                            st.subheader("عناصر مخزنة غير موجودة في المنتجات:")
+                            for r in orphan["orphans"][:10]:
+                                st.write(f"  معرف المستند: {r[0]}، عدد الصفوف: {r[1]}، أول تاريخ: {r[2]}")
+
+                        if orphan.get("orphan_names"):
+                            st.write("أسماء المنتجات على هذه الصفحات (المعرف، الاسم، العدد):")
+                            for r in orphan["orphan_names"][:10]:
+                                st.write(f"  {r}")
+
+                        # Backups
+                        st.subheader("2) النسخ الاحتياطية والمهمة المجدولة")
+                        backups = orphan.get("backups", {})
+                        if backups.get("backups"):
+                            st.write("النسخ الاحتياطية (أحدث 6):")
+                            for when, name in backups["backups"]:
+                                st.write(f"  {when.strftime('%Y-%m-%d %H:%M')}  {name}")
+                        if backups.get("newest_age_days") is not None:
+                            st.info(f"النسخة الاحتياطية الأحدث عمرها: {backups['newest_age_days']} أيام")
+
+                        if backups.get("task_info"):
+                            st.write("معلومات المهمة المجدولة:")
+                            for k, v in backups["task_info"].items():
+                                st.write(f"  {k}: {v}")
+
+                        # Admin
+                        st.subheader("3) مسؤول النظام")
+                        admins = orphan.get("admin", {})
+                        if admins.get("users"):
+                            for u in admins["users"]:
+                                st.write(f"  {u}")
+                        else:
+                            st.info("لا يوجد مستندون مسجلون.")
+
+                    except Exception as exc:
+                        st.error(f"❌ خطأ في التشخيص: {exc}")
+
+    else:
+        st.error(f"الصفحة غير معروفة: {page}")
+
+# ── RUN ─────────────────────────────────────────────────────────────────────
 if __name__ == "__main__":
     main()
